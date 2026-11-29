@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plant 3D Actions</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="site-config.js"></script>
+</head>
+<body>
+  <header>
+    <nav><h1>Plant 3D Actions</h1><a href="route.html">Connect points</a><a href="./" id="chatlink">Chat</a></nav>
+    <div class="controls">
+      <span id="live" class="live" title="Live Plant 3D session">Plant 3D: checking…</span>
+    </div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <div class="page">
+    <div class="wrap">
+      <section>
+        <h2>Quick actions</h2>
+        <div class="quick" id="quick"></div>
+        <h2>All tools</h2>
+        <div id="tools"></div>
+      </section>
+      <section>
+        <h2>Result</h2>
+        <div class="result" id="result"><p class="meta">Pick an action. Everything here runs straight against the drawing open in Plant 3D, with no AI and no API key.</p></div>
+      </section>
+    </div>
+  </div>
+  <dialog id="confirm">
+    <form method="dialog">
+      <p><strong>This changes the drawing.</strong> Run <code id="cname"></code> with these inputs?</p>
+      <pre id="cargs"></pre>
+      <div class="btns"><button value="cancel">Cancel</button><button value="ok" class="allow">Run it</button></div>
+    </form>
+  </dialog>
+  <script src="actions.js" type="module"></script>
+</body>
+</html>

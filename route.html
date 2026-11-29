@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plant 3D Connect Points</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="site-config.js"></script>
+</head>
+<body>
+  <header>
+    <nav><h1>Connect points</h1><a href="actions.html">Actions</a><a href="./" id="chatlink">Chat</a></nav>
+    <div class="controls">
+      <span id="live" class="live" title="Live Plant 3D session">Plant 3D: checking…</span>
+    </div>
+  </header>
+  <div class="page">
+    <div class="wrap">
+      <section>
+        <div class="pickrow">
+          <h2>Connection points</h2>
+          <button type="button" id="reload" title="Read equipment and ports from the drawing again">Refresh</button>
+        </div>
+        <label class="field check"><input type="checkbox" id="scopeOpen"> <span>Also list pipes and fittings with open ends</span></label>
+
+        <fieldset class="endpoint">
+          <legend>Point A</legend>
+          <label class="field">Equipment<select id="partA"></select></label>
+          <label class="field">Connection point<select id="portA"></select><span class="hint" id="infoA"></span></label>
+        </fieldset>
+
+        <fieldset class="endpoint">
+          <legend>Point B</legend>
+          <label class="field">Equipment<select id="partB"></select></label>
+          <label class="field">Connection point<select id="portB"></select><span class="hint" id="infoB"></span></label>
+        </fieldset>
+
+        <h2>Pipe</h2>
+        <div class="row2">
+          <label class="field">Spec<select id="spec"></select></label>
+          <label class="field">Size<select id="size"></select></label>
+        </div>
+        <label class="field check"><input type="checkbox" id="flanges" checked> <span>Add a spec flange on flanged nozzles</span></label>
+        <label class="field check"><input type="checkbox" id="joinEnds" checked> <span>Join the pipe to both connection points</span></label>
+        <details class="card">
+          <summary><span>Routing options</span><span class="tag">optional</span></summary>
+          <form id="opts" onsubmit="return false">
+            <label class="field">Clearance to obstacles<input type="number" id="clearance" min="0" step="any" placeholder="default 2 in / 50 mm"></label>
+            <label class="field">Grid cell size<input type="number" id="cellSize" min="0" step="any" placeholder="default 6 in / 150 mm"><span class="hint">Larger is faster and coarser. Make it smaller if no route is found in tight spaces.</span></label>
+            <label class="field">Margin around the two points<input type="number" id="margin" min="0" step="any" placeholder="automatic"></label>
+            <label class="field">Insulation thickness<input type="number" id="insulation" min="0" step="any" placeholder="0"></label>
+          </form>
+        </details>
+
+        <div class="actionsrow">
+          <button type="button" id="preview">Preview route</button>
+          <button type="button" id="connect" class="run">Connect</button>
+        </div>
+      </section>
+      <section>
+        <h2>Result</h2>
+        <div class="result" id="result"><p class="meta">Pick Point A and Point B, then Connect. The pipe is routed around obstacles automatically. No AI and no API key are used.</p></div>
+      </section>
+    </div>
+  </div>
+  <script src="route.js" type="module"></script>
+</body>
+</html>
