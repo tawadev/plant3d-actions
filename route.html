@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Plant 3D Connect Points</title>
+  <title>Connect points – Plant 3D Bridge</title>
+  <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="style.css">
   <script src="site-config.js"></script>
 </head>
 <body>
-  <header>
-    <nav><h1>Connect points</h1><a href="actions.html">Actions</a><a href="./" id="chatlink">Chat</a></nav>
-    <div class="controls">
-      <span id="live" class="live" title="Live Plant 3D session">Plant 3D: checking…</span>
-    </div>
+  <header class="appbar">
+    <a class="brand" href="actions.html"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 26V16a7 7 0 0 1 7-7h11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M3.5 26.5h9M26.5 4.5v9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span>Plant 3D Bridge</span></a>
+    <nav class="tabs" aria-label="Pages"><a href="./" id="chatlink">Chat</a><a href="actions.html">Actions</a><a href="route.html" aria-current="page">Connect points</a></nav>
+    <dl class="titleblock" aria-label="Live Plant 3D session">
+      <div><dt>Project</dt><dd id="tbProject">–</dd></div>
+      <div class="tb-drawing"><dt>Drawing</dt><dd id="tbDrawing">–</dd></div>
+      <div><dt>Plant 3D</dt><dd><span id="live" class="live">Checking…</span></dd></div>
+    </dl>
   </header>
   <div class="page">
     <div class="wrap">
@@ -58,8 +62,8 @@
         </div>
       </section>
       <section>
-        <h2>Result</h2>
-        <div class="result" id="result"><p class="meta">Pick Point A and Point B, then Connect. The pipe is routed around obstacles automatically. No AI and no API key are used.</p></div>
+        <h2 class="sr-only">Result</h2>
+        <div class="result" id="result"><div class="placeholder"><strong>Pick two connection points</strong><p>Choose Point A and Point B, then Preview route to check it or Connect to draw it. The pipe is routed around obstacles automatically.</p></div></div>
       </section>
     </div>
   </div>

@@ -3,6 +3,19 @@
 import { HOSTED, waitForConnector } from "./api.js";
 import { startLive } from "./live.js";
 
+// Readable column titles for result tables (and the CSV header).
+const COLS = {
+  handle: "Handle", type: "Type", ShortDescription: "Description", PartFamilyLongDesc: "Long description",
+  LineNumberTag: "Line number", center: "Position", rowId: "Row", class: "Class", style: "Style", kind: "Kind",
+  vertices: "Vertices", part: "Part", drawing: "Drawing", path: "Path", Spec: "Spec", Size: "Size", Tag: "Tag",
+};
+function colLabel(c) {
+  if (COLS[c]) return COLS[c];
+  const words = String(c).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (m, x) => " " + x.toLowerCase());
+}
+const isNumeric = (v) => typeof v === "number" || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number"));
+
 const $ = (id) => document.getElementById(id);
 const resultEl = $("result");
 let busy = false;
@@ -191,8 +204,7 @@ function makeStylePicker(toolName, props, card) {
 function makeField(key, s, required) {
   const el = document.createElement("label");
   el.className = "field";
-  const name = key.replace(/([A-Z])/g, " $1").toLowerCase();
-  const caption = `${name}${required ? " *" : ""}`;
+  const caption = `${colLabel(key)}${required ? " *" : ""}`;
   const hint = (text) => { const h = document.createElement("span"); h.className = "hint"; h.textContent = text; return h; };
   const title = document.createElement("span");
   title.textContent = caption;
@@ -335,9 +347,9 @@ function showResult(title, result, pick) {
     const meta = document.createElement("p");
     meta.className = "meta";
     const extra = !pick && result && typeof result === "object" && !Array.isArray(result)
-      ? Object.entries(result).filter(([, v]) => typeof v !== "object").map(([k, v]) => `${k}: ${v}`).join(" · ")
+      ? Object.entries(result).filter(([, v]) => typeof v !== "object").map(([k, v]) => `${colLabel(k).toLowerCase()} ${v}`).join(", ")
       : "";
-    meta.textContent = `${rows.length} rows${extra ? " · " + extra : ""}`;
+    meta.textContent = `${rows.length} ${rows.length === 1 ? "row" : "rows"}${extra ? " (" + extra + ")" : ""}`;
     const filter = Object.assign(document.createElement("input"), { className: "filter", placeholder: "Filter rows" });
     const csv = Object.assign(document.createElement("button"), { type: "button", textContent: "Download CSV" });
     csv.onclick = () => download(`${title.replace(/\W+/g, "-").toLowerCase()}.csv`, toCsv(cols, rows));
@@ -346,16 +358,18 @@ function showResult(title, result, pick) {
     const wrap = document.createElement("div");
     wrap.className = "tablewrap";
     const table = document.createElement("table");
-    table.innerHTML = `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody></tbody>`;
+    table.innerHTML = `<thead><tr>${cols.map((c) => `<th scope="col">${esc(colLabel(c))}</th>`).join("")}</tr></thead><tbody></tbody>`;
     const tbody = table.querySelector("tbody");
     for (const r of rows) {
       const tr = document.createElement("tr");
       for (const c of cols) {
         const td = document.createElement("td");
         td.textContent = cell(r[c]);
+        if (isNumeric(r[c])) td.className = "num";
         // Handles get a Zoom button that shows the object in Plant 3D.
         if (c === "handle" && r[c]) {
-          const z = Object.assign(document.createElement("button"), { type: "button", textContent: "zoom", title: "Zoom to this object in Plant 3D" });
+          td.className = "handle";
+          const z = Object.assign(document.createElement("button"), { type: "button", className: "zoom", textContent: "Zoom", title: "Zoom to this object in Plant 3D" });
           z.onclick = () => zoomTo(r[c]);
           td.append(" ", z);
         }
@@ -394,7 +408,7 @@ function cell(v) {
 }
 function toCsv(cols, rows) {
   const q = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  return "﻿" + [cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(cell(r[c]))).join(","))].join("\r\n");
+  return "﻿" + [cols.map((c) => q(colLabel(c))).join(","), ...rows.map((r) => cols.map((c) => q(cell(r[c]))).join(","))].join("\r\n");
 }
 function download(name, text) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name });

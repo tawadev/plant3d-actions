@@ -42,7 +42,7 @@ const sizeText = (nd) => (nd == null ? "" : units === "mm" ? String(nd) : fracti
 const partName = (p) => p.Tag || p.ShortDescription || `${p.type} ${p.handle}`;
 const portText = (p) =>
   [p.name, p.connected ? "connected" : "open", p.nominalDiameter != null && sizeText(p.nominalDiameter), p.endType, p.direction]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(", ");
 
 // ------------------------------------------------------------ loading the drawing
 async function loadPoints() {
@@ -129,7 +129,7 @@ function describePort(side) {
     return;
   }
   const at = s.port.position.map((v) => Math.round(v * 100) / 100).join(", ");
-  info.textContent = `${s.part.handle} · at ${at} ${units}`;
+  info.textContent = `Handle ${s.part.handle}, at ${at} ${units}`;
   suggestSize();
 }
 
