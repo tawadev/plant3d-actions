@@ -41,7 +41,7 @@ function fraction(v) {
 const sizeText = (nd) => (nd == null ? "" : units === "mm" ? String(nd) : fraction(nd));
 const partName = (p) => p.Tag || p.ShortDescription || `${p.type} ${p.handle}`;
 const portText = (p) =>
-  [p.name, p.connected ? "connected" : "open", p.nominalDiameter != null && sizeText(p.nominalDiameter), p.endType, p.direction]
+  [p.nozzle ? `${p.nozzle} (${p.name})` : p.name, p.connected ? "connected" : "open", p.nominalDiameter != null && sizeText(p.nominalDiameter), p.endType, p.direction]
     .filter(Boolean).join(", ");
 
 // ------------------------------------------------------------ loading the drawing
@@ -62,6 +62,7 @@ async function loadPoints() {
       partName(a).localeCompare(partName(b), undefined, { numeric: true }));
     fillParts("A");
     fillParts("B");
+    if (pidLines) renderLines();
     if (!items.length)
       show("No equipment found", `<p class="meta">The active drawing has no equipment with connection points. Open a 3D model drawing, or tick “Also list pipes and fittings with open ends”.</p>`);
   } catch (e) {
@@ -262,6 +263,146 @@ function renderResult(r, what, preview) {
   else if (handles.length) $("zoomnew").onclick = () => tool("p3d_zoom", { handles }).catch((e) => showError("Zoom failed", e));
 }
 
+// ------------------------------------------------------------ P&ID line list
+// Lines come from every P&ID drawing in the project (p3d_pid_line_list). Each end (equipment tag +
+// nozzle tag) is matched to an equipment port in the open 3D model, whose ports carry their nozzle tag.
+let pidLines = null;
+let activeLine = null;
+
+async function loadLines() {
+  const btn = $("loadLines");
+  btn.disabled = true;
+  $("linesMeta").textContent = "Reading the P&ID project database…";
+  try {
+    const r = await tool("p3d_pid_line_list");
+    pidLines = r.lines || [];
+    const dwgs = (r.drawings || []).join(", ");
+    $("linesMeta").textContent = `${pidLines.length} ${pidLines.length === 1 ? "line" : "lines"}` +
+      (dwgs ? ` from ${dwgs}` : "") + "." + unconnectedNote(r.note);
+    remember("linesLoaded", "1");
+    renderLines();
+  } catch (e) {
+    const old = /Unknown method/i.test(String(e?.message ?? e));
+    $("linesMeta").textContent = old
+      ? "This Plant 3D plugin is older than this page. Rebuild and reload Plant3DMcpBridge to read the P&ID line list."
+      : `Could not read the line list: ${e?.message ?? e}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = pidLines ? "Reload" : "Load line list";
+  }
+}
+
+const norm = (s) => String(s ?? "").trim().toUpperCase();
+
+// "9 line segment(s) with no equipment..." from the plugin, said plainly.
+function unconnectedNote(note) {
+  const n = Number(String(note ?? "").match(/^(\d+)/)?.[1]);
+  if (!n) return "";
+  return ` ${n} other line ${n === 1 ? "segment is" : "segments are"} not listed because nothing is attached at either end on the P&ID.`;
+}
+
+// Inches as a number from a P&ID size: 4", 1-1/2", 1 1/2", 3/4", 150 (mm).
+function sizeNumber(text) {
+  const s = String(text ?? "").replace(/["”]|in\b/gi, "").trim().split(/\s*x\s*/i)[0];
+  const m = s.match(/^(\d+(?:\.\d+)?)?(?:[\s-]+)?(?:(\d+)\/(\d+))?$/);
+  if (!m || (!m[1] && !m[2])) return NaN;
+  return (m[1] ? Number(m[1]) : 0) + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
+}
+
+// Find the 3D equipment port for one P&ID line end.
+function matchEnd(end) {
+  if (!end?.equipment) return { problem: "No equipment at this end on the P&ID" };
+  const eq = items.find((p) => p.type === "Equipment" && norm(p.Tag) === norm(end.equipment));
+  if (!eq) return { problem: `${end.equipment} is not in this model` };
+  if (!end.nozzle) return { problem: `No nozzle on ${end.equipment} at this end on the P&ID`, part: eq };
+  const port = eq.ports.find((p) => norm(p.nozzle) === norm(end.nozzle));
+  if (!port) {
+    const anyTags = eq.ports.some((p) => p.nozzle);
+    return { problem: anyTags ? `${end.equipment} has no nozzle ${end.nozzle} in this model` : `${end.equipment}: nozzle tags not available (rebuild the plugin)`, part: eq };
+  }
+  return { part: eq, port };
+}
+
+function lineState(line) {
+  const a = matchEnd(line.from), b = matchEnd(line.to);
+  const problems = [a.problem, b.problem].filter(Boolean);
+  const connected = [a, b].filter((m) => m.port?.connected).map((m) => `${partName(m.part)} ${m.port.nozzle}`);
+  const notes = [];
+  const lineNd = sizeNumber(line.size);
+  for (const m of [a, b])
+    if (m.port && !Number.isNaN(lineNd) && m.port.nominalDiameter != null && Math.abs(m.port.nominalDiameter - lineNd) > 1e-6)
+      notes.push(`${partName(m.part)} ${m.port.nozzle} is ${sizeText(m.port.nominalDiameter)}, the line is ${line.size}: a reducer is needed there.`);
+  const specKnown = !line.spec || [...$("spec").options].some((o) => norm(o.value) === norm(line.spec));
+  if (!specKnown) notes.push(`Spec ${line.spec} is not in this project's spec sheets; pick a spec before connecting.`);
+  let status = "ready", label = "Ready";
+  if (problems.length) { status = "missing"; label = "Not in this model"; }
+  else if (connected.length) { status = "done"; label = "Already connected"; }
+  return { a, b, problems, connected, notes, status, label };
+}
+
+function renderLines() {
+  const host = $("lines");
+  if (!pidLines) return;
+  if (!pidLines.length) {
+    host.innerHTML = `<p class="meta">No pipe lines with equipment at their ends were found in the project's P&amp;ID drawings.</p>`;
+    return;
+  }
+  const endText = (e, fallback) => e?.equipment ? `${e.equipment}${e.nozzle ? " " + e.nozzle : ""}` : (fallback || "–");
+  const rows = pidLines.map((line, i) => {
+    const st = lineState(line);
+    const why = [...st.problems, ...(st.connected.length ? [`Already connected at ${st.connected.join(" and ")}`] : []), ...st.notes];
+    return `<tr class="${activeLine === i ? "active" : ""}">
+      <td><strong>${esc(line.lineNumber || "–")}</strong><div class="sub">${esc(line.tag || "")}</div></td>
+      <td class="num">${esc(line.size || "")}</td>
+      <td>${esc(line.spec || "")}</td>
+      <td>${esc(endText(line.from, line.fromText))}</td>
+      <td>${esc(endText(line.to, line.toText))}</td>
+      <td><span class="chip ${st.status}">${esc(st.label)}</span>${why.length ? `<div class="sub">${why.map(esc).join("<br>")}</div>` : ""}</td>
+      <td><button type="button" class="use" data-i="${i}" ${st.status === "ready" ? "" : "disabled"}>Use</button></td>
+    </tr>`;
+  }).join("");
+  host.innerHTML = `<div class="tablewrap"><table>
+    <thead><tr><th scope="col">Line</th><th scope="col">Size</th><th scope="col">Spec</th><th scope="col">From</th><th scope="col">To</th><th scope="col">In this model</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+  for (const b of host.querySelectorAll("button.use")) b.onclick = () => useLine(Number(b.dataset.i));
+}
+
+async function useLine(i) {
+  const line = pidLines[i];
+  const st = lineState(line);
+  if (st.status !== "ready") return;
+  activeLine = i;
+  // Point A = P&ID "From", Point B = "To" (the P&ID flow direction).
+  for (const [side, m] of [["A", st.a], ["B", st.b]]) {
+    $("part" + side).value = m.part.handle;
+    fillPorts(side);
+    $("port" + side).value = m.port.name;
+    describePort(side);
+  }
+  const specOpt = [...$("spec").options].find((o) => norm(o.value) === norm(line.spec));
+  if (specOpt && $("spec").value !== specOpt.value) { $("spec").value = specOpt.value; await loadSizes(); }
+  const nd = sizeNumber(line.size);
+  const sizeOpt = [...$("size").options].find((o) => !Number.isNaN(nd) && Math.abs(Number(o.dataset.nd) - nd) < 1e-6);
+  if (sizeOpt) { $("size").value = sizeOpt.value; userPickedSize = true; }
+  renderLines();
+
+  const lines = [
+    `${line.from.equipment} ${line.from.nozzle} → ${line.to.equipment} ${line.to.nozzle}`,
+    `${line.size || "?"} ${line.spec || "?"}${line.service ? `, service ${line.service}` : ""}${line.drawing ? `, from ${line.drawing}` : ""}`,
+  ];
+  const warn = [...st.notes];
+  if (!specOpt && line.spec) warn.push(`Spec ${line.spec} is not available here; the spec currently selected will be used.`);
+  if (!sizeOpt && line.size) warn.push(`Size ${line.size} is not offered by ${$("spec").value}; check the size before connecting.`);
+  show(`Line ${line.lineNumber || line.tag} ready`,
+    `<p class="meta">${lines.map(esc).join("<br>")}</p>` +
+    (warn.length ? list("Check before connecting", warn, "warn") : "") +
+    `<p class="meta">Point A, Point B, spec and size are filled in. Preview the route, or connect it.</p>`,
+    `<span class="btns"><button type="button" id="linePreview">Preview route</button><button type="button" id="lineConnect" class="run">Connect</button></span>`);
+  $("linePreview").onclick = () => run(true);
+  $("lineConnect").onclick = () => run(false);
+  if (matchMedia("(max-width: 860px)").matches) resultEl.scrollIntoView({ behavior: "smooth" });
+}
+
 // ------------------------------------------------------------ output helpers
 function show(title, body, extra = "") {
   resultEl.className = "result";
@@ -295,6 +436,8 @@ $("size").onchange = () => { userPickedSize = true; };
 $("reload").onclick = () => loadPoints();
 $("preview").onclick = () => run(true);
 $("connect").onclick = () => run(false);
+$("loadLines").onclick = () => loadLines();
 
 await loadPoints();
 await loadSpecs();
+if (recall("linesLoaded") === "1") loadLines();

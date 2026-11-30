@@ -255,6 +255,25 @@ details.card[open] > summary { background: var(--hover); font-weight: 500; }
 .result table th { width: auto; }
 
 /* ------------------------------------------------------------ Connect points */
+.wrap > section.stack { position: static; display: grid; gap: 16px; }
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 16px 20px; }
+.linelist .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.linelist .head strong { font-size: 16px; font-weight: 600; }
+.linelist .meta { color: var(--graphite); font-size: 13px; margin: 2px 0 0; max-width: 70ch; }
+.linelist .tablewrap { margin-top: 12px; overflow: auto; max-height: 46vh; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.linelist table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.linelist th { position: sticky; top: 0; z-index: 1; background: var(--tint); text-align: left; font-weight: 500; white-space: nowrap; }
+.linelist th, .linelist td { border-bottom: 1px solid var(--rule); padding: 7px 10px; vertical-align: top; }
+.linelist tr:last-child td { border-bottom: 0; }
+.linelist td .sub { color: var(--graphite); font-size: 12px; margin-top: 2px; }
+.linelist td.num { white-space: nowrap; }
+.linelist tr.active td { background: var(--accent-soft); }
+.linelist button.use { padding: 3px 12px; font-size: 12.5px; }
+.chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: var(--paper); color: var(--graphite); }
+.chip.ready { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.chip.missing { background: var(--fault-bg); color: var(--fault); }
+.chip.done { background: var(--paper); color: var(--graphite); }
+.result .head .btns button { margin: 0; }
 fieldset.endpoint { border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--sheet); padding: 12px 14px 14px; margin: 0 0 12px; display: grid; gap: 10px; }
 fieldset.endpoint legend { font-weight: 600; font-size: 13.5px; padding: 0 6px; margin-left: -6px; color: var(--ink); }
 fieldset.endpoint { padding-top: 6px; }
