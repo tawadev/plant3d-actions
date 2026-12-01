@@ -206,6 +206,7 @@ function buildArgs(preview) {
     const v = $(k).value.trim();
     if (v !== "") args[k] = Number(v);
   }
+  if (!preview && edit && edit.changed && edit.key === editKey(args)) args.points = edit.points;
   return { args, a, b };
 }
 
@@ -238,6 +239,65 @@ async function run(preview) {
   }
 }
 
+// ------------------------------------------------------------ editing the proposed route
+// The preview's route can be changed by dragging legs in the 3D view. Connect then draws that route.
+let edit = null;     // { key, planned, points, committed, history, report, changed, args }
+const editKey = (args) => JSON.stringify([args.from, args.to, args.spec, args.size, args.flanges]);
+const samePts = (p, q) => p.length === q.length && p.every((x, i) => x.every((v, k) => Math.abs(v - q[i][k]) < 1e-6));
+
+function editConfig() {
+  if (!edit) return null;
+  return {
+    planned: edit.planned,
+    ends: { from: edit.args.from.handle, to: edit.args.to.handle },
+    clearance: edit.args.clearance ?? edit.clearance,
+    nominal: sizeNumber(edit.args.size),
+    flanged: edit.args.flanges === "auto",
+    onChange: (points, report, how) => {
+      edit.points = points;
+      edit.report = report;
+      if (how.final && !how.initial && !how.cancelled && !samePts(points, edit.committed)) {
+        edit.history.push(edit.committed);
+        edit.committed = points;
+      }
+      edit.changed = !samePts(points, edit.planned);
+      renderEditBar();
+    },
+  };
+}
+
+function renderEditBar() {
+  const bar = resultEl.querySelector(".route-edit");
+  if (!bar || !edit) return;
+  const r = edit.report;
+  const n = (v) => `${fmtNum(v)} ${units}`;
+  const plannedLen = edit.plannedLength;
+  bar.innerHTML = `
+    <p class="route-edit-sum">${edit.changed
+      ? `<strong>Edited route:</strong> ${esc(n(r.length))}, ${r.elbows} elbow${r.elbows === 1 ? "" : "s"}. Planned: ${esc(n(plannedLen))}, ${edit.plannedElbows} elbows.`
+      : "Drag a green leg in the view to move it. The legs at the two nozzles stay where they are."}</p>
+    ${r.problems.length ? `<ul class="route-edit-problems">${r.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+    <div class="route-edit-btns">
+      <button type="button" data-edit="undo" ${edit.history.length ? "" : "disabled"}>Undo</button>
+      <button type="button" data-edit="reset" ${edit.changed ? "" : "disabled"}>Reset to planned</button>
+    </div>`;
+  bar.querySelector("[data-edit=undo]").onclick = () => setEditPoints(edit.history.pop(), false);
+  bar.querySelector("[data-edit=reset]").onclick = () => { edit.history.push(edit.committed); setEditPoints(edit.planned, false); };
+  const go = $("goconnect");
+  if (go) {
+    go.textContent = edit.changed ? "Connect with edited route" : "Connect";
+    go.disabled = r.blocking;
+    go.title = r.blocking ? "Fix the route first: " + r.problems[0] : "";
+  }
+}
+
+function setEditPoints(points) {
+  if (!points) return;
+  edit.committed = points;
+  edit.points = points;
+  redraw3D();
+}
+
 function renderResult(r, what, preview) {
   const route = r.route || {};
   const u = r.units || route.units || units;
@@ -257,8 +317,23 @@ function renderResult(r, what, preview) {
   if (r.steps?.length) html += `<details><summary>Steps</summary><pre>${esc(r.steps.join("\n"))}</pre></details>`;
   html += `<details><summary>Raw result</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
   const handles = (r.created || []).map((c) => c.handle).filter(Boolean);
-  show(preview ? "Route preview" : "Pipe routed", html, preview ? `<button type="button" id="goconnect" class="run">Connect</button>` :
+  if (preview) {
+    const args = buildArgs(true).args;
+    edit = {
+      key: editKey(args), args, clearance: route.clearance,
+      planned: route.points || [], points: route.points || [], committed: route.points || [], history: [],
+      plannedLength: route.length, plannedElbows: route.elbowCount, report: { length: route.length, elbows: route.elbowCount, problems: [] }, changed: false,
+    };
+  } else edit = null;
+  show(preview ? "Route preview" : r.route?.edited ? "Pipe routed (edited route)" : "Pipe routed",
+    `<div class="v3d-host"></div>` + (preview && (route.points || []).length > 3 ? `<div class="route-edit" aria-live="polite"></div>` : "") + html, preview ? `<button type="button" id="goconnect" class="run">Connect</button>` :
     handles.length ? `<button type="button" id="zoomnew">Zoom to new pipe</button>` : "");
+  // Preview: the planned route over the model. Connect: the model again, new pipe highlighted.
+  const ends = ["A", "B"].map((side) => { const x = selected(side); return x ? `${partName(x.part)} ${x.port.nozzle || x.port.name}` : ""; });
+  if (!preview) modelData = null;
+  show3D(resultEl.querySelector(".v3d-host"), preview
+    ? { route: () => ({ ...route, points: edit?.points || route.points, edit: editConfig(), fromLabel: `A  ${ends[0]}`.trim(), toLabel: `B  ${ends[1]}`.trim() }) }
+    : { highlight: handles });
   if (preview) $("goconnect").onclick = () => run(false);
   else if (handles.length) $("zoomnew").onclick = () => tool("p3d_zoom", { handles }).catch((e) => showError("Zoom failed", e));
 }
@@ -403,8 +478,45 @@ async function useLine(i) {
   if (matchMedia("(max-width: 860px)").matches) resultEl.scrollIntoView({ behavior: "smooth" });
 }
 
+// ------------------------------------------------------------ 3D view
+// viewer3d.js (and Three.js) load only when a route is first previewed.
+let modelData = null;    // model as last read from Plant 3D; cleared after a Connect
+let viewer = null;
+let scene3D = null;      // { mod, route(), highlight } of the view on screen
+function redraw3D() {
+  if (!viewer || !scene3D || !modelData) return;
+  scene3D.mod.buildModelScene(viewer, { ...modelData, route: scene3D.route(), highlight: scene3D.highlight, keepCamera: true });
+}
+async function show3D(host, { route = () => null, highlight = [] } = {}) {
+  if (!host) return;
+  try {
+    const mod = await import("./viewer3d.js");
+    if (!modelData) modelData = await mod.loadModelData((name, args) => tool(name, args));
+    if (!host.isConnected) return;     // the result changed while the model was read
+    viewer?.dispose();
+    viewer = mod.createViewer(host, {
+      onPick: (meta, btns) => {
+        if (!meta?.handle || !btns) return;
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Zoom in Plant 3D" });
+        b.onclick = () => tool("p3d_zoom", { handles: [meta.handle] }).catch((e) => showError("Zoom failed", e));
+        btns.append(b);
+      },
+      onRefresh: async () => {
+        modelData = await mod.loadModelData((name, args) => tool(name, args));
+        mod.buildModelScene(viewer, { ...modelData, route: route(), highlight, keepCamera: true });
+      },
+    });
+    scene3D = { mod, route, highlight };
+    mod.buildModelScene(viewer, { ...modelData, route: route(), highlight });
+  } catch (e) {
+    host.innerHTML = `<p class="meta">3D view not available: ${esc(e?.message ?? e)}</p>`;
+  }
+}
+
 // ------------------------------------------------------------ output helpers
 function show(title, body, extra = "") {
+  viewer?.dispose();
+  viewer = null;
   resultEl.className = "result";
   resultEl.innerHTML = `<div class="head"><strong>${esc(title)}</strong>${extra}</div>${body}`;
 }

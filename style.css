@@ -315,3 +315,42 @@ dialog form { display: block; padding: 0; margin: 0; max-width: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ------------------------------------------------------------ 3D view (viewer3d.js) */
+.v3d { position: relative; height: min(68vh, 620px); min-height: 360px; border: 1px solid var(--rule); border-radius: var(--r-sm); overflow: hidden; background: var(--sheet); }
+.v3d canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.v3d canvas:active { cursor: grabbing; }
+.v3d-bar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.v3d-left { display: flex; gap: 8px; flex-wrap: wrap; }
+.v3d-group button[data-act=refresh] { font-weight: 500; color: var(--accent); }
+.v3d-group button:disabled { cursor: progress; }
+.v3d-read { color: var(--ink); }
+.v3d-read.err { color: var(--fault); }
+.v3d-group { display: flex; pointer-events: auto; background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--r-sm); overflow: hidden; }
+.v3d-group button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12.5px; background: none; }
+.v3d-group button + button { border-left: 1px solid var(--rule); }
+.v3d-group button:hover { background: var(--hover); }
+.v3d-layers button[aria-pressed="false"] { color: var(--graphite); text-decoration: line-through; text-decoration-color: var(--rule-strong); }
+.v3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.v3d-label { position: absolute; left: 0; top: 0; font-size: 11.5px; font-weight: 500; white-space: nowrap; padding: 1px 6px; border-radius: 3px;
+  background: var(--sheet); color: var(--ink); border: 1px solid var(--rule-strong); }
+.v3d-label.end { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.v3d-label.drag { background: var(--caution-bg); color: var(--ink); border-color: var(--caution-rule); font-variant-numeric: tabular-nums; }
+.v3d-label.nz { color: var(--accent); border-color: var(--accent-soft); }
+.v3d-pick { position: absolute; right: 10px; bottom: 10px; width: min(300px, calc(100% - 20px)); background: var(--sheet); border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--caution); border-radius: var(--r-sm); padding: 10px 12px; font-size: 12.5px; box-shadow: 0 6px 20px rgb(10 20 25 / .12); }
+.v3d-pick strong { display: block; font-size: 13.5px; margin-bottom: 6px; }
+.v3d-pick dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.v3d-pick dt { color: var(--graphite); }
+.v3d-pick dd { margin: 0; overflow-wrap: anywhere; }
+.v3d-pick-btns { display: flex; gap: 6px; margin-top: 8px; }
+.v3d-pick-btns:empty { display: none; }
+.v3d-pick-btns button { padding: 3px 10px; font-size: 12px; }
+.v3d-hint { position: absolute; left: 10px; bottom: 8px; margin: 0; font-size: 11.5px; color: var(--graphite); pointer-events: none; }
+.v3d-nogl { padding: 40px 20px; text-align: center; color: var(--graphite); }
+.v3d-stats { color: var(--graphite); font-size: 13px; margin: 8px 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 4px 12px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--rule-strong); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+@media (max-width: 600px) { .v3d { height: 60vh; } .v3d-hint { display: none; } }

@@ -53,6 +53,7 @@ const QUICK = [
   { title: "Line list", sub: "From the open 3D model, CSV", run: () => runTool("p3d_model_list_parts", { limit: 2000 }, { title: "Line list", pick: lineList }) },
   { title: "Pipe specs", sub: "Specs in this project", run: () => runTool("p3d_list_specs", {}) },
   { title: "Zoom extents", sub: "Fit the drawing on screen", run: () => runTool("p3d_zoom", {}) },
+  { title: "3D model", sub: "Pipes, equipment, nozzles, steel", run: () => show3D("3D model") },
   { title: "Connect points", sub: "Route a pipe from A to B", run: () => { location.href = "route.html"; } },
 ];
 for (const q of QUICK) {
@@ -291,6 +292,7 @@ async function runTool(name, args, view = {}) {
   if (t.write && !(await confirmWrite(name, args))) return;
   busy = true;
   document.body.style.cursor = "progress";
+  dropViewer();
   resultEl.className = "result";
   resultEl.innerHTML = `<p class="meta">Running ${esc(view.title || label(name))}…</p>`;
   if (matchMedia("(max-width: 820px)").matches) resultEl.scrollIntoView({ behavior: "smooth" });
@@ -300,6 +302,7 @@ async function runTool(name, args, view = {}) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name, args, confirmed: t.write ? true : undefined }),
     }).then((r) => r.json());
+    lastRun = { name, args, result: res.ok ? res.result : null };
     if (!res.ok) showError(view.title || label(name), res.error);
     else showResult(view.title || label(name), res.result, view.pick);
   } catch (err) {
@@ -311,8 +314,64 @@ async function runTool(name, args, view = {}) {
   }
 }
 
+// ------------------------------------------------------------ 3D model view
+// viewer3d.js (and Three.js) load only when a 3D view is first opened.
+const GEOMETRY_TOOLS = new Set(["p3d_model_list_parts", "p3d_model_extents", "p3d_list_connection_points", "p3d_plan_route"]);
+let lastRun = null;
+let viewer = null;
+function dropViewer() { viewer?.dispose(); viewer = null; }
+
+async function show3D(title, run = null) {
+  if (busy) return;
+  busy = true;
+  dropViewer();
+  resultEl.className = "result";
+  resultEl.innerHTML = `<div class="head"><strong></strong><span class="btns"></span></div><p class="meta">Reading the model from Plant 3D…</p><div class="v3d-host"></div><p class="v3d-stats"></p>`;
+  resultEl.querySelector("strong").textContent = title === "3D model" ? title : `${title} in 3D`;
+  if (run) {
+    const back = Object.assign(document.createElement("button"), { type: "button", textContent: "Back to table" });
+    back.onclick = () => showResult(title, run.result);
+    resultEl.querySelector(".btns").append(back);
+  }
+  try {
+    const mod = await import("./viewer3d.js");
+    const tool = (name, args) => fetch("/api/tool", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, args }) })
+      .then((r) => r.json()).then((r) => { if (!r.ok) throw new Error(r.error); return r.result; });
+    let data = await mod.loadModelData(tool);
+    // What to bring forward: a planned route, or the handles the table listed.
+    let route = null, highlight = [];
+    if (run?.name === "p3d_plan_route" && run.result?.points) route = run.result;
+    const host = resultEl.querySelector(".v3d-host");
+    resultEl.querySelector(".meta").remove();
+    const statsEl = resultEl.querySelector(".v3d-stats");
+    const describe = (st) => statsEl.textContent =
+      `${st.pipes} pipes, ${st.fittings} fittings, ${st.equipment} equipment, ${st.other} other objects. ` +
+      "A schematic built from part ports and bounding boxes: pipes are true size and position; equipment is shaped from its bounding box; steel and other objects are boxes.";
+    viewer = mod.createViewer(host, {
+      onPick: (meta, btns) => zoomButton(meta, btns),
+      onRefresh: async () => {
+        data = await mod.loadModelData(tool);
+        describe(mod.buildModelScene(viewer, { ...data, route, highlight, keepCamera: true }));
+      },
+    });
+    describe(mod.buildModelScene(viewer, { ...data, route, highlight }));
+  } catch (e) {
+    showError(title, e.message);
+  } finally {
+    busy = false;
+  }
+}
+
+function zoomButton(meta, btns) {
+  if (!meta?.handle || !btns) return;
+  const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Zoom in Plant 3D" });
+  b.onclick = () => zoomTo(meta.handle);
+  btns.append(b);
+}
+
 // ------------------------------------------------------------ result display
 function showError(title, message) {
+  dropViewer();
   resultEl.className = "result err";
   resultEl.innerHTML = `<div class="head"><strong></strong></div><p></p>`;
   resultEl.querySelector("strong").textContent = `${title} failed`;
@@ -333,6 +392,7 @@ function findRows(r) {
 
 function showResult(title, result, pick) {
   const rows = pick ? pick(result) : findRows(result);
+  dropViewer();
   resultEl.className = "result";
   resultEl.innerHTML = "";
   const head = document.createElement("div");
@@ -341,6 +401,13 @@ function showResult(title, result, pick) {
   head.querySelector("strong").textContent = title;
   resultEl.appendChild(head);
   const btns = head.querySelector(".btns");
+  // Results with coordinates can be seen in the 3D model view.
+  if (lastRun && GEOMETRY_TOOLS.has(lastRun.name)) {
+    const b3 = Object.assign(document.createElement("button"), { type: "button", textContent: "View in 3D" });
+    const run = lastRun;
+    b3.onclick = () => show3D(title, run);
+    btns.append(b3, " ");
+  }
 
   if (rows && rows.length) {
     const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
