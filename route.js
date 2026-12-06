@@ -215,7 +215,7 @@ async function run(preview) {
   try {
     built = buildArgs(preview);
   } catch (e) {
-    return showError("Not ready", e);
+    return showError("Not ready", e, true);
   }
   const { args, a, b } = built;
   remember("partA", a.part.handle); remember("portA", a.port.name);
@@ -232,7 +232,7 @@ async function run(preview) {
     renderResult(r, what, preview);
     if (!preview) await loadPoints();
   } catch (e) {
-    showError(preview ? "No route" : "Connect failed", e);
+    showError(preview ? "No route" : "Connect failed", e, true);
   } finally {
     setBusy(false);
     refreshLive();
@@ -468,7 +468,7 @@ async function useLine(i) {
   const warn = [...st.notes];
   if (!specOpt && line.spec) warn.push(`Spec ${line.spec} is not available here; the spec currently selected will be used.`);
   if (!sizeOpt && line.size) warn.push(`Size ${line.size} is not offered by ${$("spec").value}; check the size before connecting.`);
-  show(`Line ${line.lineNumber || line.tag} ready`,
+  showWithModel(`Line ${line.lineNumber || line.tag} ready`,
     `<p class="meta">${lines.map(esc).join("<br>")}</p>` +
     (warn.length ? list("Check before connecting", warn, "warn") : "") +
     `<p class="meta">Point A, Point B, spec and size are filled in. Preview the route, or connect it.</p>`,
@@ -514,14 +514,22 @@ async function show3D(host, { route = () => null, highlight = [] } = {}) {
 }
 
 // ------------------------------------------------------------ output helpers
+// The route preview is always on screen: the model itself, with the planned route added by Preview.
+const IDLE_INFO = `<p class="meta">Choose Point A and Point B, then Preview route to see the planned pipe here, or Connect to draw it. The pipe is routed around obstacles automatically.</p>`;
+function showWithModel(title, info, extra = "") {
+  show(title, `<div class="v3d-host"></div>` + info, extra);
+  show3D(resultEl.querySelector(".v3d-host"));
+}
 function show(title, body, extra = "") {
   viewer?.dispose();
   viewer = null;
   resultEl.className = "result";
   resultEl.innerHTML = `<div class="head"><strong>${esc(title)}</strong>${extra}</div>${body}`;
 }
-function showError(title, e) {
-  show(title, `<p>${esc(e?.message ?? e)}</p>`);
+function showError(title, e, withModel = false) {
+  const text = `<p>${esc(e?.message ?? e)}</p>`;
+  if (withModel) showWithModel(title, text);
+  else show(title, text);
   resultEl.className = "result err";
 }
 function list(title, rows, cls = "") {
@@ -548,8 +556,12 @@ $("size").onchange = () => { userPickedSize = true; };
 $("reload").onclick = () => loadPoints();
 $("preview").onclick = () => run(true);
 $("connect").onclick = () => run(false);
-$("loadLines").onclick = () => loadLines();
+$("loadLines").onclick = () => { $("linelist").open = true; loadLines(); };   // an explicit click expands it; the automatic reload does not
+$("linelist").open = recall("linesOpen") !== "0";
+$("linelist").addEventListener("toggle", () => remember("linesOpen", $("linelist").open ? "1" : "0"));
 
 await loadPoints();
 await loadSpecs();
+// Show the model in the preview area right away (unless the drawing could not be read).
+if (items.length) showWithModel("Route preview", IDLE_INFO);
 if (recall("linesLoaded") === "1") loadLines();

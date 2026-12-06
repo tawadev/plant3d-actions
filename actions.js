@@ -37,7 +37,7 @@ const LABELS = {
   p3d_pid_list_styles: "P&ID styles", p3d_pid_line_connections: "P&ID line connections", p3d_model_list_parts: "3D parts",
   p3d_get_properties: "Get properties", p3d_set_properties: "Set properties", p3d_list_specs: "Pipe specs",
   p3d_spec_sizes: "Spec sizes", p3d_route_pipe: "Route pipe", p3d_pid_place_asset: "Place P&ID symbol",
-  p3d_pid_draw_line: "Draw P&ID line", p3d_zoom: "Zoom", p3d_list_connection_points: "Connection points", p3d_route_between: "Route between points", p3d_run_command: "Run command", p3d_sdk_inspect_type: "Inspect SDK type",
+  p3d_pid_draw_line: "Draw P&ID line", p3d_zoom: "Zoom", p3d_export_exchange: "Export for Revit", p3d_list_connection_points: "Connection points", p3d_route_between: "Route between points", p3d_run_command: "Run command", p3d_sdk_inspect_type: "Inspect SDK type",
 };
 // Tools whose className/styleName fields become dropdowns (see makeStylePicker).
 const STYLE_TOOLS = { p3d_pid_place_asset: "symbol", p3d_pid_draw_line: "line" };

@@ -259,6 +259,12 @@ details.card[open] > summary { background: var(--hover); font-weight: 500; }
 .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 16px 20px; }
 .linelist .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .linelist .head strong { font-size: 16px; font-weight: 600; }
+details.linelist > summary { list-style: none; cursor: pointer; }
+details.linelist > summary::-webkit-details-marker { display: none; }
+details.linelist > summary strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; vertical-align: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+details.linelist[open] > summary strong::before { transform: rotate(45deg); }
+details.linelist[open] > summary { margin-bottom: 2px; }
 .linelist .meta { color: var(--graphite); font-size: 13px; margin: 2px 0 0; max-width: 70ch; }
 .linelist .tablewrap { margin-top: 12px; overflow: auto; max-height: 46vh; border: 1px solid var(--rule); border-radius: var(--r-sm); }
 .linelist table { border-collapse: collapse; width: 100%; font-size: 13px; }

@@ -62,16 +62,16 @@
         </div>
       </section>
       <section class="stack">
-        <div class="sheet linelist" id="linelist">
-          <div class="head">
+        <details class="sheet linelist" id="linelist" open>
+          <summary class="head">
             <div>
               <strong>Lines from the P&amp;IDs</strong>
               <p class="meta" id="linesMeta">Read the line list from every P&amp;ID drawing in the project, then route each line between its equipment nozzles in this model.</p>
             </div>
             <button type="button" id="loadLines">Load line list</button>
-          </div>
+          </summary>
           <div id="lines"></div>
-        </div>
+        </details>
         <h2 class="sr-only">Result</h2>
         <div class="result" id="result"><div class="placeholder"><strong>Pick two connection points</strong><p>Choose Point A and Point B, then Preview route to check it or Connect to draw it. The pipe is routed around obstacles automatically.</p></div></div>
       </section>
