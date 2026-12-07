@@ -54,7 +54,7 @@ const QUICK = [
   { title: "Pipe specs", sub: "Specs in this project", run: () => runTool("p3d_list_specs", {}) },
   { title: "Zoom extents", sub: "Fit the drawing on screen", run: () => runTool("p3d_zoom", {}) },
   { title: "3D model", sub: "Pipes, equipment, nozzles, steel", run: () => show3D("3D model") },
-  { title: "Connect points", sub: "Route a pipe from A to B", run: () => { location.href = "route.html"; } },
+  { title: "Modeling", sub: "Route a pipe from A to B", run: () => { location.href = "route.html"; } },
 ];
 for (const q of QUICK) {
   const b = document.createElement("button");

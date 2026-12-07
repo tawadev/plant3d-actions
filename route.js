@@ -122,7 +122,20 @@ function selected(side) {
   return part && port ? { part, port } : null;
 }
 
+// What the collapsed "Connection points" bar shows: the two chosen ends.
+function updateConnectSummary() {
+  const end = (side) => {
+    const part = $("part" + side), port = $("port" + side);
+    const p = part.selectedOptions[0], q = port.selectedOptions[0];
+    if (!p || !part.value) return null;
+    return p.textContent.replace(/\s*\(\d+ of \d+ open\)\s*$/, "") + (q && port.value && q.textContent ? " · " + q.textContent.split(",")[0] : "");
+  };
+  const a = end("A"), b = end("B");
+  $("connectSummary").textContent = a && b ? `${a}  →  ${b}` : a || b ? `Point ${a ? "A" : "B"}: ${a || b}. Choose the other point.` : "Choose Point A and Point B.";
+}
+
 function describePort(side) {
+  updateConnectSummary();
   const s = selected(side);
   const info = $("info" + side);
   if (!s) {
@@ -423,22 +436,19 @@ function renderLines() {
     return;
   }
   const endText = (e, fallback) => e?.equipment ? `${e.equipment}${e.nozzle ? " " + e.nozzle : ""}` : (fallback || "–");
-  const rows = pidLines.map((line, i) => {
+  const cards = pidLines.map((line, i) => {
     const st = lineState(line);
     const why = [...st.problems, ...(st.connected.length ? [`Already connected at ${st.connected.join(" and ")}`] : []), ...st.notes];
-    return `<tr class="${activeLine === i ? "active" : ""}">
-      <td><strong>${esc(line.lineNumber || "–")}</strong><div class="sub">${esc(line.tag || "")}</div></td>
-      <td class="num">${esc(line.size || "")}</td>
-      <td>${esc(line.spec || "")}</td>
-      <td>${esc(endText(line.from, line.fromText))}</td>
-      <td>${esc(endText(line.to, line.toText))}</td>
-      <td><span class="chip ${st.status}">${esc(st.label)}</span>${why.length ? `<div class="sub">${why.map(esc).join("<br>")}</div>` : ""}</td>
-      <td><button type="button" class="use" data-i="${i}" ${st.status === "ready" ? "" : "disabled"}>Use</button></td>
-    </tr>`;
+    const spec = [line.size, line.spec].filter(Boolean).join(" · ");
+    return `<li class="linecard ${activeLine === i ? "active" : ""}">
+      <div class="lc-top"><strong>${esc(line.lineNumber || line.tag || "–")}</strong><span class="chip ${st.status}">${esc(st.label)}</span></div>
+      <div class="lc-ends">${esc(endText(line.from, line.fromText))} <span aria-hidden="true">→</span><span class="sr-only">to</span> ${esc(endText(line.to, line.toText))}</div>
+      ${spec ? `<div class="sub">${esc(spec)}${line.tag && line.lineNumber && line.tag !== line.lineNumber ? " · " + esc(line.tag) : ""}</div>` : ""}
+      ${why.length ? `<div class="sub why">${why.map(esc).join("<br>")}</div>` : ""}
+      <button type="button" class="use" data-i="${i}" ${st.status === "ready" ? "" : "disabled"}>Use</button>
+    </li>`;
   }).join("");
-  host.innerHTML = `<div class="tablewrap"><table>
-    <thead><tr><th scope="col">Line</th><th scope="col">Size</th><th scope="col">Spec</th><th scope="col">From</th><th scope="col">To</th><th scope="col">In this model</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
-    <tbody>${rows}</tbody></table></div>`;
+  host.innerHTML = `<ul class="linecards">${cards}</ul>`;
   for (const b of host.querySelectorAll("button.use")) b.onclick = () => useLine(Number(b.dataset.i));
 }
 
@@ -557,10 +567,13 @@ $("reload").onclick = () => loadPoints();
 $("preview").onclick = () => run(true);
 $("connect").onclick = () => run(false);
 $("loadLines").onclick = () => { $("linelist").open = true; loadLines(); };   // an explicit click expands it; the automatic reload does not
+$("connectPanel").open = recall("connectOpen") !== "0";
+$("connectPanel").addEventListener("toggle", () => remember("connectOpen", $("connectPanel").open ? "1" : "0"));
 $("linelist").open = recall("linesOpen") !== "0";
 $("linelist").addEventListener("toggle", () => remember("linesOpen", $("linelist").open ? "1" : "0"));
 
 await loadPoints();
+updateConnectSummary();
 await loadSpecs();
 // Show the model in the preview area right away (unless the drawing could not be read).
 if (items.length) showWithModel("Route preview", IDLE_INFO);

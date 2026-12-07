@@ -257,24 +257,7 @@ details.card[open] > summary { background: var(--hover); font-weight: 500; }
 /* ------------------------------------------------------------ Connect points */
 .wrap > section.stack { position: static; display: grid; gap: 16px; }
 .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 16px 20px; }
-.linelist .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.linelist .head strong { font-size: 16px; font-weight: 600; }
-details.linelist > summary { list-style: none; cursor: pointer; }
-details.linelist > summary::-webkit-details-marker { display: none; }
-details.linelist > summary strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; vertical-align: 2px;
-  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
-details.linelist[open] > summary strong::before { transform: rotate(45deg); }
-details.linelist[open] > summary { margin-bottom: 2px; }
 .linelist .meta { color: var(--graphite); font-size: 13px; margin: 2px 0 0; max-width: 70ch; }
-.linelist .tablewrap { margin-top: 12px; overflow: auto; max-height: 46vh; border: 1px solid var(--rule); border-radius: var(--r-sm); }
-.linelist table { border-collapse: collapse; width: 100%; font-size: 13px; }
-.linelist th { position: sticky; top: 0; z-index: 1; background: var(--tint); text-align: left; font-weight: 500; white-space: nowrap; }
-.linelist th, .linelist td { border-bottom: 1px solid var(--rule); padding: 7px 10px; vertical-align: top; }
-.linelist tr:last-child td { border-bottom: 0; }
-.linelist td .sub { color: var(--graphite); font-size: 12px; margin-top: 2px; }
-.linelist td.num { white-space: nowrap; }
-.linelist tr.active td { background: var(--accent-soft); }
-.linelist button.use { padding: 3px 12px; font-size: 12.5px; }
 .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: var(--paper); color: var(--graphite); }
 .chip.ready { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .chip.missing { background: var(--fault-bg); color: var(--fault); }
@@ -300,6 +283,57 @@ dialog p { margin: 0 0 10px; }
 dialog pre { white-space: pre-wrap; background: var(--code); padding: 10px; border-radius: var(--r-sm); max-height: 50vh; overflow: auto; }
 dialog .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 dialog form { display: block; padding: 0; margin: 0; max-width: none; }
+
+/* ------------------------------------------------------------ Connect points page: left pane | route preview (full height) | right pane */
+.route-page { display: flex; flex-direction: row; align-items: stretch; gap: 16px; padding: 16px 20px 20px; }
+.route-page > .workarea { flex: 1 1 0; min-width: 0; min-height: 560px; display: flex; flex-direction: column; }
+.workarea > .result { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.workarea > .result .v3d-host { flex: 1 0 320px; display: flex; flex-direction: column; min-height: 0; }
+.workarea > .result .v3d { flex: 1; height: auto; min-height: 0; }
+
+/* The two side panes (Connection points, Lines from the P&IDs): collapsible, remembered. */
+.sidepane { flex: 0 0 340px; align-self: flex-start; max-height: 100%; overflow-y: auto; }
+.sidepane.linelist { flex-basis: 360px; }
+.sidepane > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sidepane > summary::-webkit-details-marker { display: none; }
+.sidepane > summary strong { font-size: 16px; font-weight: 600; }
+.sidepane > summary strong::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; vertical-align: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.sidepane[open] > summary strong::before { transform: rotate(45deg); }
+.sidepane > summary .meta { color: var(--graphite); font-size: 13px; margin: 2px 0 0; overflow-wrap: anywhere; }
+.sidepane > summary button { padding: 3px 10px; font-size: 12.5px; flex: none; }
+
+.connect-body { display: grid; gap: 4px; margin-top: 12px; }
+.connect-col > :first-child { margin-top: 0; }
+.connect-col .actionsrow { margin: 12px 0 0; }
+.connect fieldset.endpoint { margin: 8px 0 0; }
+.connect-col + .connect-col { margin-top: 8px; }
+
+/* P&ID lines as cards, one per line. */
+.linecards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.linecard { border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 9px 11px; display: grid; gap: 3px; font-size: 13px; }
+.linecard.active { background: var(--accent-soft); border-color: var(--accent); }
+.lc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lc-top strong { font-size: 14px; }
+.lc-ends { font-weight: 500; overflow-wrap: anywhere; }
+.linecard .sub { color: var(--graphite); font-size: 12px; }
+.linecard .why { color: var(--ink); }
+.linecard button.use { justify-self: end; margin-top: 4px; padding: 3px 14px; font-size: 12.5px; }
+
+/* Collapsed on a wide screen: a narrow rail down the side, so the preview gets the width. */
+@media (min-width: 861px) {
+  .sidepane:not([open]) { flex-basis: 46px; padding: 12px 0; overflow: visible; }
+  .sidepane:not([open]) > summary { justify-content: center; }
+  .sidepane:not([open]) > summary > div { writing-mode: vertical-rl; white-space: nowrap; }
+  .sidepane:not([open]) > summary strong::before { margin: 0 0 9px; transform: rotate(-135deg); }
+  .sidepane:not([open]) > summary .meta, .sidepane:not([open]) > summary button { display: none; }
+}
+/* Narrow screens: panes stack, the preview in the middle. */
+@media (max-width: 860px) {
+  .route-page { flex-direction: column; }
+  .sidepane, .sidepane.linelist { flex: none; align-self: stretch; max-height: none; }
+  .route-page > .workarea { min-height: 70vh; }
+}
 
 /* ------------------------------------------------------------ small screens + motion */
 @media (max-width: 980px) {
@@ -360,3 +394,14 @@ dialog form { display: block; padding: 0; margin: 0; max-width: none; }
 .seg button + button { border-left: 1px solid var(--rule-strong); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
 @media (max-width: 600px) { .v3d { height: 60vh; } .v3d-hint { display: none; } }
+
+/* ------------------------------------------------------------ MTO page */
+.mto-page { display: flex; padding: 16px 20px 20px; }
+.mto-page > .result { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0; }
+.mto-page .head { align-items: flex-start; margin-bottom: 8px; }
+.mto-page .head .meta { margin: 2px 0 0; }
+.mto-page .tablewrap { flex: 1 1 0; min-height: 200px; max-height: none; }
+.mto-page th.num, .mto-page td.num { text-align: right; }
+.mto-page tfoot td { position: sticky; bottom: 0; background: var(--tint); font-weight: 600; border-top: 1px solid var(--rule-strong); border-bottom: 0; }
+.mto-page .placeholder { padding: 48px 12px; }
+.mto-page .meta.warn { color: var(--ink); background: var(--caution-bg); border-left: 3px solid var(--caution); padding: 4px 10px; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
