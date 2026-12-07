@@ -405,3 +405,27 @@ dialog form { display: block; padding: 0; margin: 0; max-width: none; }
 .mto-page tfoot td { position: sticky; bottom: 0; background: var(--tint); font-weight: 600; border-top: 1px solid var(--rule-strong); border-bottom: 0; }
 .mto-page .placeholder { padding: 48px 12px; }
 .mto-page .meta.warn { color: var(--ink); background: var(--caution-bg); border-left: 3px solid var(--caution); padding: 4px 10px; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+
+/* ------------------------------------------------------------ Piping Specs page */
+.specs-page { display: flex; gap: 16px; padding: 16px 20px 20px; align-items: stretch; }
+.speclist-pane { flex: 0 0 280px; align-self: flex-start; max-height: 100%; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.speclist-pane .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0; }
+.speclist-pane .head strong { font-size: 16px; font-weight: 600; }
+.speclist-pane .meta { color: var(--graphite); font-size: 13px; margin: 2px 0 0; overflow-wrap: anywhere; }
+.speclist-pane .head button { padding: 3px 10px; font-size: 12.5px; flex: none; }
+.speclist { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: grid; gap: 2px; }
+.speclist button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: var(--r-sm); font-size: 13.5px; }
+.speclist button:hover { background: var(--hover); }
+.speclist button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.specs-page > .result { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0; }
+.specs-page .head { align-items: flex-start; margin-bottom: 8px; }
+.specs-page .head .meta { margin: 2px 0 0; }
+.specs-page .head .btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.specs-page label.inline { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--graphite); }
+.specs-page .tablewrap { flex: 1 1 0; min-height: 200px; max-height: none; }
+.specmatrix th.num, .specmatrix td.num { text-align: right; }
+.specmatrix thead th { text-align: center; }
+.specmatrix thead th:first-child { text-align: left; }
+.specmatrix tbody th { text-align: left; font-weight: 500; white-space: nowrap; position: sticky; left: 0; background: var(--sheet); z-index: 1; }
+.specmatrix td.dot { text-align: center; color: var(--accent); font-size: 14px; }
+@media (max-width: 860px) { .specs-page { flex-direction: column; } .speclist-pane { flex: none; align-self: stretch; } .speclist { max-height: 30vh; } }

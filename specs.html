@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Piping Specs – Plant 3D Bridge</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="style.css">
+  <script src="site-config.js"></script>
+</head>
+<body>
+  <header class="appbar">
+    <a class="brand" href="actions.html"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 26V16a7 7 0 0 1 7-7h11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M3.5 26.5h9M26.5 4.5v9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span>Plant 3D Bridge</span></a>
+    <nav class="tabs" aria-label="Pages"><a href="./" id="chatlink">Chat</a><a href="actions.html">Actions</a><a href="route.html">Modeling</a><a href="mto.html">MTO</a><a href="specs.html" aria-current="page">Piping Specs</a></nav>
+    <dl class="titleblock" aria-label="Live Plant 3D session">
+      <div><dt>Project</dt><dd id="tbProject">–</dd></div>
+      <div class="tb-drawing"><dt>Drawing</dt><dd id="tbDrawing">–</dd></div>
+      <div><dt>Plant 3D</dt><dd><span id="live" class="live">Checking…</span></dd></div>
+    </dl>
+  </header>
+  <div class="page specs-page">
+    <aside class="sheet speclist-pane">
+      <div class="head">
+        <div>
+          <strong>Specs</strong>
+          <p class="meta" id="specsMeta">Reading the project's spec sheets…</p>
+        </div>
+        <button type="button" id="reload" title="Read the spec sheets again">Reload</button>
+      </div>
+      <input class="filter" id="specFilter" placeholder="Filter specs" aria-label="Filter specs">
+      <ul class="speclist" id="specList"></ul>
+    </aside>
+
+    <section class="result" id="result" aria-live="polite">
+      <div class="head">
+        <div>
+          <strong id="specTitle">Piping spec</strong>
+          <p class="meta" id="meta">Choose a spec on the left.</p>
+        </div>
+        <span class="btns">
+          <label class="inline">Other part type <input id="extraType" placeholder="e.g. Strainer" size="14"></label>
+          <button type="button" id="addType">Add</button>
+          <button type="button" id="csv" disabled>Download CSV</button>
+        </span>
+      </div>
+      <div class="tablewrap" id="tablewrap"><div class="placeholder"><strong>No spec selected</strong><p>Each row is a part type the spec offers; each column is a nominal size.</p></div></div>
+    </section>
+  </div>
+  <script src="specs.js" type="module"></script>
+</body>
+</html>
