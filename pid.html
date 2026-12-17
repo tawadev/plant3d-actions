@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P&amp;ID – Plant 3D Bridge</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="style.css">
+  <script src="site-config.js"></script>
+</head>
+<body>
+  <header class="appbar">
+    <a class="brand" href="actions.html"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 26V16a7 7 0 0 1 7-7h11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M3.5 26.5h9M26.5 4.5v9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span>Plant 3D Bridge</span></a>
+    <nav class="tabs" aria-label="Pages"><a href="./" id="chatlink">Chat</a><a href="actions.html">Actions</a><a href="route.html">Modeling</a><a href="pid.html" aria-current="page">P&amp;ID</a><a href="mto.html">MTO</a><a href="specs.html">Piping Specs</a></nav>
+    <dl class="titleblock" aria-label="Live Plant 3D session">
+      <div><dt>Project</dt><dd id="tbProject">–</dd></div>
+      <div class="tb-drawing"><dt>Drawing</dt><dd id="tbDrawing">–</dd></div>
+      <div><dt>Plant 3D</dt><dd><span id="live" class="live">Checking…</span></dd></div>
+    </dl>
+  </header>
+  <div class="page route-page pid-page">
+    <div class="leftcol">
+      <details class="sheet sidepane" id="drawingPanel" open>
+        <summary class="head">
+          <div>
+            <strong>P&amp;ID drawings</strong>
+            <p class="meta" id="drawingMeta" aria-live="polite">Reading the project…</p>
+          </div>
+          <button type="button" id="reload" title="Read the drawing again">Refresh</button>
+        </summary>
+        <div class="eq-list-body">
+          <label class="field">Drawing<select id="drawing"></select></label>
+        </div>
+      </details>
+
+      <details class="sheet sidepane eq-list-pane" id="objPanel" open>
+        <summary class="head">
+          <div>
+            <strong>Objects</strong>
+            <p class="meta" id="objMeta" aria-live="polite">Choose a drawing.</p>
+          </div>
+        </summary>
+        <div class="eq-list-body">
+          <div class="row2">
+            <input class="filter" id="objFilter" placeholder="Filter by tag, class, line" aria-label="Filter objects">
+            <select id="objKind" aria-label="Kind of object"><option value="">All kinds</option></select>
+          </div>
+          <ul class="eq-list pid-list" id="objList"></ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="workarea">
+      <h2 class="sr-only">Drawing</h2>
+      <div class="pid-bar">
+        <span class="meta" id="viewMeta"></span>
+        <span class="pid-actions">
+          <button type="button" id="pdfOpen" hidden title="Draw a P&amp;ID from a PDF">Import PDF…</button>
+          <button type="button" id="fit" title="Show the whole drawing (press F)">Fit</button>
+        </span>
+      </div>
+      <div class="pid-tools" role="toolbar" aria-label="Drawing tools">
+        <span class="seg" role="group" aria-label="Mode">
+          <button type="button" data-mode="select" aria-pressed="true" title="Choose objects; drag one to move it (Esc)">Select / move</button>
+          <button type="button" data-mode="line" aria-pressed="false" title="Draw a line: click the vertices, double-click or Enter to finish">Line</button>
+          <button type="button" data-mode="symbol" aria-pressed="false" title="Place a symbol: click where it goes, R turns it">Symbol</button>
+        </span>
+        <label class="pid-style" hidden><span class="sr-only">Style</span><select id="style"></select></label>
+        <button type="button" id="rotate" hidden title="Turn the symbol 90 degrees (R). Auto follows the line under the pointer.">Rotation: auto</button>
+        <span class="pid-sep" aria-hidden="true"></span>
+        <label class="check"><input type="checkbox" id="gridShow" checked> Grid</label>
+        <label class="check"><input type="checkbox" id="gridSnap" checked> Snap</label>
+        <label class="pid-step">Step <input type="number" id="gridStep" value="0.125" min="0.001" step="0.0625" inputmode="decimal"> in</label>
+        <label class="check" title="Line segments run horizontal or vertical. Hold Shift to draw at an angle."><input type="checkbox" id="ortho" checked> Ortho</label>
+        <span class="pid-sep" aria-hidden="true"></span>
+        <button type="button" id="undo" disabled title="Undo the last change made on this page">Undo</button>
+        <button type="button" id="erase" disabled title="Erase the chosen object (Delete)">Erase</button>
+      </div>
+      <div class="pid-stage">
+        <aside class="pid-palette" id="toolPalette" aria-label="Tool palette"></aside>
+        <div class="result pid-host" id="view"><div class="placeholder"><strong>Choose a P&amp;ID drawing</strong><p>The drawing is shown here. Drag to pan, scroll to zoom, and click an object to see its properties.</p></div></div>
+      </div>
+      <div class="pid-status" aria-live="polite"><span id="hint"></span><span id="coords"></span></div>
+    </div>
+
+    <details class="sheet sidepane eq-props" id="propsPanel" open>
+      <summary class="head">
+        <div>
+          <strong>Properties</strong>
+          <p class="meta" id="propsMeta">Choose an object in the list or in the drawing.</p>
+        </div>
+      </summary>
+      <div id="props"></div>
+    </details>
+  </div>
+  <dialog id="pdfDialog" class="pdf-dialog" aria-label="Draw a P&amp;ID from a PDF"></dialog>
+  <script src="pid.js" type="module"></script>
+</body>
+</html>

@@ -11,7 +11,7 @@
 <body>
   <header class="appbar">
     <a class="brand" href="actions.html"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 26V16a7 7 0 0 1 7-7h11" fill="none" stroke="currentColor" stroke-width="5"/><path d="M3.5 26.5h9M26.5 4.5v9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span>Plant 3D Bridge</span></a>
-    <nav class="tabs" aria-label="Pages"><a href="./" id="chatlink">Chat</a><a href="actions.html">Actions</a><a href="route.html" aria-current="page">Modeling</a><a href="mto.html">MTO</a><a href="specs.html">Piping Specs</a></nav>
+    <nav class="tabs" aria-label="Pages"><a href="./" id="chatlink">Chat</a><a href="actions.html">Actions</a><a href="route.html" aria-current="page">Modeling</a><a href="pid.html">P&amp;ID</a><a href="mto.html">MTO</a><a href="specs.html">Piping Specs</a></nav>
     <dl class="titleblock" aria-label="Live Plant 3D session">
       <div><dt>Project</dt><dd id="tbProject">–</dd></div>
       <div class="tb-drawing"><dt>Drawing</dt><dd id="tbDrawing">–</dd></div>
@@ -19,6 +19,7 @@
     </dl>
   </header>
   <div class="page route-page">
+    <div class="leftcol">
     <details class="sheet sidepane connect" id="connectPanel" open>
       <summary class="head">
         <div>
@@ -51,6 +52,9 @@
             <label class="field">Spec<select id="spec"></select></label>
             <label class="field">Size<select id="size"></select></label>
           </div>
+          <label class="field">Line number<input type="text" id="lineNumber" list="lineNumbers" autocomplete="off" placeholder="e.g. 001"><span class="hint">The new pipe, elbows and flanges go on this line. Filled in by Use on a P&amp;ID line.</span></label>
+          <datalist id="lineNumbers"></datalist>
+          <label class="field check"><input type="checkbox" id="pidValves" checked> <span>Add the line's valves from the P&amp;ID</span></label>
           <label class="field check"><input type="checkbox" id="flanges" checked> <span>Add a spec flange on flanged nozzles</span></label>
           <label class="field check"><input type="checkbox" id="joinEnds" checked> <span>Join the pipe to both connection points</span></label>
           <div>
@@ -61,6 +65,10 @@
                 <label class="field">Grid cell size<input type="number" id="cellSize" min="0" step="any" placeholder="default 6 in / 150 mm"><span class="hint">Larger is faster and coarser. Make it smaller if no route is found in tight spaces.</span></label>
                 <label class="field">Margin around the two points<input type="number" id="margin" min="0" step="any" placeholder="automatic"></label>
                 <label class="field">Insulation thickness<input type="number" id="insulation" min="0" step="any" placeholder="0"></label>
+                <label class="field check"><input type="checkbox" id="viaRack"> <span>Route via pipe rack</span></label>
+                <label class="field check"><input type="checkbox" id="noPockets"> <span>No pockets (low points)</span></label>
+                <label class="field check"><input type="checkbox" id="noHighPoints"> <span>No high points</span></label>
+                <label class="field check"><input type="checkbox" id="gravity"> <span>Gravity: never rise from A to B</span></label>
               </form>
             </details>
           </div>
@@ -72,10 +80,35 @@
       </div>
     </details>
 
+    <details class="sheet sidepane eq-list-pane" id="eqPanel" open>
+      <summary class="head">
+        <div>
+          <strong>Equipment</strong>
+          <p class="meta" id="listMeta" aria-live="polite">Reading the project…</p>
+        </div>
+        <button type="button" id="eqReload" title="Read the project's equipment and models again">Refresh</button>
+      </summary>
+      <div class="eq-list-body">
+        <input class="filter" id="eqFilter" placeholder="Filter by tag, type, drawing" aria-label="Filter equipment">
+        <ul class="eq-list" id="eqList"></ul>
+      </div>
+    </details>
+    </div>
+
     <div class="workarea">
       <h2 class="sr-only">Result</h2>
       <div class="result" id="result"><div class="placeholder"><strong>Pick two connection points</strong><p>Choose Point A and Point B, then Preview route to check it or Connect to draw it. The pipe is routed around obstacles automatically.</p></div></div>
     </div>
+
+    <details class="sheet sidepane eq-props" id="propsPanel" open>
+      <summary class="head">
+        <div>
+          <strong>Properties</strong>
+          <p class="meta" id="propsMeta">Choose equipment in the list or in the view.</p>
+        </div>
+      </summary>
+      <div id="props"></div>
+    </details>
 
     <details class="sheet sidepane linelist" id="linelist" open>
       <summary class="head">

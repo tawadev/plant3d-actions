@@ -66,7 +66,7 @@ const SKIP = new Set(["Connector", "Fastener", "Gasket", "BoltSet", "Weld"]);
 
 /**
  * Checks an edited route. Returns { length, elbows, legs:[{axis, length, clash:[...titles], short}], problems, blocking }.
- *   boxes:   [{ min, max, handle, title }] obstacles (equipment, steel, existing pipe)
+ *   boxes:   [{ min, max, handle, title, grow? }] obstacles (equipment, steel, existing pipe, no-piping boxes)
  *   grow:    pipe radius + clearance
  *   ends:    { from, to } equipment handles that own the two nozzles; ignored on the leg touching them
  *   startDir/endDir: direction of the first leg and of the last leg as planned (out of each nozzle)
@@ -87,7 +87,7 @@ export function check(points, { boxes = [], grow = 0, ends = {}, startDir, endDi
     for (const bx of boxes) {
       if (SKIP.has(bx.type)) continue;
       if (own.has(String(bx.handle).split("/")[0])) continue;
-      if (legHitsBox(a, b, bx.min, bx.max, grow)) clash.push(bx.title || bx.type || bx.handle);
+      if (legHitsBox(a, b, bx.min, bx.max, bx.grow ?? grow)) clash.push(bx.title || bx.type || bx.handle);
     }
     const isEnd = i === 0 || i === n - 1;
     const short = n > 1 && L < (isEnd ? minEnd : minInner) - tol;

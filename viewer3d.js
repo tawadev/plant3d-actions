@@ -3,7 +3,8 @@
 // This is a schematic built from what the bridge reports, not Plant 3D's real geometry:
 // pipes are true size and position (from their two ports and nominal size), elbows bend through
 // the corner they turn at, flanges and other inline parts are discs and short sleeves, equipment
-// is drawn from its bounding box (vertical vessels as cylinders), and everything else that is
+// is drawn from its real solids when the data carries them, else from its bounding box (vertical
+// vessels as cylinders), and everything else that is
 // solid (steel, xrefs, AutoCAD solids) is a box. Plant 3D works Z-up; so does this view.
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Vector3, Box3, Group, Mesh, LineSegments,
@@ -14,6 +15,10 @@ import {
 import { moveLeg, movableLegs, check as checkRoute, legDir, legAxis, AXIS_NAMES } from "./routeedit.js";
 
 const Z_UP = new Vector3(0, 0, 1);
+// The classes for free-form triangles, taken from a built-in shape: three-lite does not export them.
+const BufferGeometry = Object.getPrototypeOf(BoxGeometry);
+const FloatAttribute = new BoxGeometry().attributes.position.constructor;
+const DOUBLE_SIDED = 2;
 
 // ------------------------------------------------------------ sizes
 // Outside diameter from a nominal size: ASME B36.10 for inches, EN 10220 / ISO for DN (mm).
@@ -133,11 +138,13 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
   }
 
   const materials = new Map();
-  function mat(color, { opacity = 1, emissive = false } = {}) {
-    const key = `${color}|${opacity}|${emissive}`;
+  function mat(color, { opacity = 1, emissive = false, flat = false } = {}) {
+    const key = `${color}|${opacity}|${emissive}|${flat}`;
     if (!materials.has(key))
       materials.set(key, new MeshStandardMaterial({
         color, roughness: 0.55, metalness: 0.15, transparent: opacity < 1, opacity,
+        // Faceted solids: shade each triangle flat, and show it from either side (mirrored blocks).
+        ...(flat ? { flatShading: true, side: DOUBLE_SIDED } : {}),
         depthWrite: opacity >= 1, emissive: emissive ? new Color(color) : new Color(0), emissiveIntensity: emissive ? 0.35 : 0,
       }));
     return materials.get(key);
@@ -183,6 +190,19 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
       const e = new LineSegments(new EdgesGeometry(g), new LineBasicMaterial({ color, transparent: true, opacity: 0.9 }));
       m.add(e);
     }
+    return m;
+  }
+
+  /** A real shape: v = [x,y,z, ...] in model coordinates, t = triangle corner numbers. */
+  function triangles(layerName, { v, t }, color, meta, opts = {}) {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new FloatAttribute(v, 3));
+    g.setIndex(t);
+    g.computeVertexNormals();
+    const m = addMesh(layerName, g, mat(color, { ...opts, flat: true }), meta);
+    m.userData.flat = true;
+    // Outlines at creases only, so that cylinders do not show their facets.
+    m.add(new LineSegments(new EdgesGeometry(g, 35), new LineBasicMaterial({ color: pal.ink, transparent: true, opacity: 0.35 })));
     return m;
   }
 
@@ -233,10 +253,14 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
     return box;
   }
 
-  /** Camera presets. Plant 3D's default isometric looks from the south-east (from +X, -Y, +Z). */
-  function view(name = "iso") {
-    const b = bounds();
-    if (b.isEmpty()) return;
+  /**
+   * Camera presets. Plant 3D's default isometric looks from the south-east (from +X, -Y, +Z).
+   * `around` frames one box instead of the whole model.
+   */
+  function view(name = "iso", around = null) {
+    const all = bounds();
+    if (all.isEmpty()) return;
+    const b = around || all;
     const center = b.getCenter(new Vector3());
     const radius = b.getSize(new Vector3()).length() / 2 || 50;
     const dirs = { iso: [1, -1, 0.85], plan: [0, -0.0001, 1], front: [0, -1, 0.0001], side: [1, 0, 0.0001] };
@@ -245,7 +269,8 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
     camera.fov = name === "iso" ? 35 : 12;
     const dist = radius / Math.sin((camera.fov * Math.PI) / 360) * 0.86;
     camera.position.copy(center).add(d.multiplyScalar(dist));
-    camera.near = dist / 200; camera.far = dist * 20;
+    // Far enough to keep the whole model in view when framing one object in it.
+    camera.near = dist / 200; camera.far = Math.max(dist * 20, all.getSize(new Vector3()).length() * 4);
     camera.updateProjectionMatrix();
     controls.target.copy(center);
     sun.position.copy(center).add(new Vector3(0.6, -0.4, 1).multiplyScalar(radius * 3));
@@ -254,6 +279,12 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
   }
 
   function fit() { view(lastView === "fit" ? "iso" : lastView); }
+  /** Looks at one box {min, max}, with some of its surroundings. */
+  function frame({ min, max }) {
+    const b = new Box3(new Vector3(...min), new Vector3(...max));
+    b.expandByScalar(b.getSize(new Vector3()).length() * 0.35);
+    view(lastView, b);
+  }
   let lastView = "iso";
 
   function render() {
@@ -332,15 +363,15 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
     if (endDrag(e, false)) return;
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || e.button !== 0) return;
     const hit = hitAt(e);
-    select(hit ? hit.object : null);
+    select(hit ? hit.object : null, hit?.point.toArray());
   });
   function visibleUp(o) { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; }
 
-  function select(mesh) {
+  function select(mesh, point) {
     if (selected) { selected.material = selected.userData.baseMaterial; selected = null; }
     if (mesh) {
       mesh.userData.baseMaterial = mesh.material;
-      mesh.material = mat(pal.highlight, { emissive: true });
+      mesh.material = mat(pal.highlight, { emissive: true, flat: !!mesh.userData.flat });
       selected = mesh;
     }
     const meta = mesh?.userData.meta || null;
@@ -356,7 +387,7 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
         dl.append(dt, dd);
       }
     }
-    onPick?.(meta, pickEl.querySelector(".v3d-pick-btns"));
+    onPick?.(meta, pickEl.querySelector(".v3d-pick-btns"), point);
     render();
   }
 
@@ -406,6 +437,12 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
       };
       box.appendChild(b);
     }
+  }
+
+  /** A problem to show under the view, until the next refresh. */
+  function warn(text) {
+    readEl.textContent = text + " ";
+    readEl.classList.add("err");
   }
 
   /** Removes everything in one layer (meshes, pick targets, labels) so it can be drawn again. */
@@ -463,8 +500,8 @@ export function createViewer(host, { onPick, onRefresh } = {}) {
   }
 
   return {
-    pal, layer, cylinder, sphere, bend, boxMesh, vessel, cone, label, clear, clearLayer, finish, view, fit, render, select, dispose,
-    setHint, rayAt, hitAt, toScreen, mat, setDragger: (d) => { dragger = d; },
+    pal, layer, cylinder, sphere, bend, boxMesh, triangles, vessel, cone, label, clear, clearLayer, finish, view, fit, frame, render, select, dispose,
+    setHint, warn, rayAt, hitAt, toScreen, mat, setDragger: (d) => { dragger = d; },
   };
 }
 
@@ -482,10 +519,33 @@ const lenOf = (a) => Math.hypot(...a);
 const unit = (a) => { const l = lenOf(a) || 1; return a.map((v) => v / l); };
 const addv = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const AXES = { "+X": [1, 0, 0], "-X": [-1, 0, 0], "+Y": [0, 1, 0], "-Y": [0, -1, 0], "+Z": [0, 0, 1], "-Z": [0, 0, -1] };
+// In a view of several drawings a handle reads "Drawing.dwg|handle".
+const shortHandle = (h) => String(h).split("|").pop();
 const PIPING_TYPES = new Set(["Pipe", "PipeInlineAsset", "Connector", "Fastener", "Gasket", "BoltSet", "Weld"]);
 
-/** Where a two-port fitting turns: along the run that enters at one port, opposite the other port. */
-function elbowCorner(p1, p2, runDir) {
+/** Where the axes through two ports meet (closest approach), or null if they are parallel or miss each other. */
+export function axesMeet(p1, d1, p2, d2) {
+  if (!d1 || !d2) return null;
+  const w = sub(p1, p2);
+  const a = dot(d1, d1), b = dot(d1, d2), c = dot(d2, d2), d = dot(d1, w), e = dot(d2, w);
+  const den = a * c - b * b;
+  if (Math.abs(den) < 1e-9 * a * c) return null;
+  const t = (b * e - c * d) / den, s = (a * e - b * d) / den;
+  const P = addv(p1, d1, t), Q = addv(p2, d2, s);
+  const span = lenOf(sub(p2, p1));
+  if (lenOf(sub(P, Q)) > 1e-3 * span + 1e-6) return null;            // skew: not an elbow's axes
+  const m = P.map((x, i) => (x + Q[i]) / 2);
+  if (lenOf(sub(m, p1)) > 10 * span || lenOf(sub(m, p2)) > 10 * span) return null;
+  return m;
+}
+
+/**
+ * Where a two-port fitting turns. Best: where its two ports' axes meet. Else along the run that enters
+ * at one port (the straight part joined there), opposite the other port. Else a guess for square legs.
+ */
+export function elbowCorner(p1, p2, runDir, d1 = null, d2 = null) {
+  const meet = axesMeet(p1, d1, p2, d2);
+  if (meet) return meet;
   for (const [a, b] of [[p1, p2], [p2, p1]]) {
     const d = runDir.get(key(a));
     if (d) return addv(a, d, dot(sub(b, a), d));
@@ -501,13 +561,16 @@ function elbowCorner(p1, p2, runDir) {
 /**
  * Builds the model in the viewer.
  *   parts   - p3d_model_list_parts(includePorts) result
- *   extents - p3d_model_extents result (equipment, steel and other solids as boxes)
+ *   extents - p3d_model_extents result (equipment, steel and other solids as boxes, and routing zones)
  *   points  - p3d_list_connection_points result (nozzles with direction and open/connected)
  *   route   - { points, pipeOD, from, to } planned route to show as the proposal
+ *   routes  - [{ points, size, name }] several proposed routes, shown together (not editable)
  *   highlight - handles to show in the caution colour (for example pipe just created)
+ *   picks     - [{ position, size, text }] connection points chosen as pipe ends, ringed and lettered (not shown while a route is)
+ *   frame   - {min, max} box to look at instead of the whole model
  *   keepCamera - keep the current view (used by Refresh) instead of re-framing the model
  */
-export function buildModelScene(v, { parts, extents, points, route, highlight = [], units = "in", keepCamera = false } = {}) {
+export function buildModelScene(v, { parts, extents, points, route, routes = [], highlight = [], picks = [], units = "in", keepCamera = false, frame = null } = {}) {
   const pal = v.pal;
   v.clear();
   v.layer("route", "Proposed route");
@@ -515,34 +578,47 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
   v.layer("equipment", "Equipment");
   v.layer("nozzles", "Nozzles");
   v.layer("steel", "Steel and other");
+  v.layer("prefer", "Preferred space");
+  v.layer("keepout", "No-piping");
   const hl = new Set(highlight);
-  const focus = route?.points?.length >= 2 || highlight.length > 0;   // fade the surroundings so the subject stands out
+  const focus = route?.points?.length >= 2 || routes.length > 0 || highlight.length > 0;   // fade the surroundings so the subject stands out
   const ov = extents?.overallMin && extents?.overallMax ? lenOf(sub(extents.overallMax, extents.overallMin)) : 0;
   const partList = parts?.parts || [];
   const tags = new Map(partList.filter((p) => p.Tag).map((p) => [p.handle, p.Tag]));
   const stats = { pipes: 0, fittings: 0, equipment: 0, other: 0 };
 
-  // Direction of the straight run at each pipe end, to bend elbows the right way.
+  // Direction of the straight run at each end of a pipe (or other straight two-port part: flange,
+  // valve, reducer), to bend elbows the right way when their ports give no direction.
   const runDir = new Map();
-  for (const p of partList)
-    if (p.type === "Pipe" && p.ports?.length === 2) {
-      const d = unit(sub(p.ports[1].position, p.ports[0].position));
-      runDir.set(key(p.ports[0].position), d);
-      runDir.set(key(p.ports[1].position), d);
-    }
+  const straightPart = (p) => {
+    if (p.ports?.length !== 2) return false;
+    const [a, b] = p.ports;
+    if (lenOf(sub(b.position, a.position)) < 1e-6) return false;      // a weld: both ports at one point
+    if (p.type === "Pipe") return true;
+    if (a.direction && b.direction) return Math.abs(dot(unit(a.direction), unit(b.direction))) > 0.9999;
+    return sub(b.position, a.position).filter((x) => Math.abs(x) > 1e-4).length <= 1;
+  };
+  for (const pipesNow of [true, false])     // pipes first: a fitting only fills an end no pipe gave
+    for (const p of partList)
+      if ((p.type === "Pipe") === pipesNow && straightPart(p)) {
+        const d = unit(sub(p.ports[1].position, p.ports[0].position));
+        for (const q of p.ports) if (pipesNow || !runDir.has(key(q.position))) runDir.set(key(q.position), d);
+      }
 
   for (const p of partList) {
     const ports = (p.ports || []).map((x) => x.position);
+    const dirs = (p.ports || []).map((x) => x.direction ? unit(x.direction) : null);
     if (p.type === "Equipment" || p.type === "Connector" || ports.length === 0) continue;
     const od = pipeOD(p.Size, units);
     const meta = {
       handle: p.handle,
       title: p.ShortDescription || p.type,
-      rows: [["Handle", p.handle], ["Type", p.type], ["Size", p.Size], ["Spec", p.Spec], ["Line", p.LineNumberTag], ["Tag", p.Tag], ["Description", p.PartFamilyLongDesc]],
+      rows: [["Drawing", p.drawing], ["Handle", shortHandle(p.handle)], ["Type", p.type], ["Size", p.Size], ["Spec", p.Spec], ["Line", p.LineNumberTag], ["Tag", p.Tag], ["Description", p.PartFamilyLongDesc]],
     };
     const color = hl.has(p.handle) ? pal.highlight : p.type === "Pipe" ? pal.pipe : pal.fitting;
     const desc = `${p.ShortDescription || ""} ${p.PartFamilyLongDesc || ""}`.toUpperCase();
     if (p.type === "Pipe" && ports.length === 2) {
+      meta.pipe = { handle: p.handle, start: ports[0], end: ports[1], size: p.Size, spec: p.Spec, line: p.LineNumberTag, od };
       v.cylinder("pipe", ports[0], ports[1], od, color, meta);
       stats.pipes++;
       continue;
@@ -552,7 +628,7 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
       const d = sub(ports[1], ports[0]);
       const straight = [0, 1, 2].filter((i) => Math.abs(d[i]) > 1e-4).length <= 1;
       if (!straight) {
-        v.bend("pipe", ports[0], elbowCorner(ports[0], ports[1], runDir), ports[1], od, color, meta);
+        v.bend("pipe", ports[0], elbowCorner(ports[0], ports[1], runDir, dirs[0], dirs[1]), ports[1], od, color, meta);
       } else if (desc.includes("FLANGE")) {
         // Weld-neck flange: the hub plus the flange disc at the joint face.
         const u = unit(d), L = lenOf(d), t = Math.min(L * 0.45, od * 0.35);
@@ -581,22 +657,36 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
     if (it.type === "Equipment") {
       stats.equipment++;
       const tag = tags.get(it.handle);
-      const meta = { handle: it.handle, title: tag || "Equipment", rows: [["Handle", it.handle], ["Tag", tag], ["Size", size.map((s) => Math.round(s * 10) / 10).join(" × ") + " " + units]] };
+      const meta = { handle: it.handle, title: tag || "Equipment", rows: [["Drawing", it.drawing], ["Handle", shortHandle(it.handle)], ["Tag", tag], ["Size", size.map((s) => Math.round(s * 10) / 10).join(" × ") + " " + units]] };
       // A long box whose other two sides are nearly equal is a vessel: draw it as a cylinder.
       const order = [0, 1, 2].sort((a, b) => size[b] - size[a]);
       const [L, s1, s2] = order.map((i) => size[i]);
       const isVessel = L > 1.25 * s1 && Math.abs(s1 - s2) / Math.max(s1, s2) < 0.12;
-      const eqOpts = { opacity: focus ? 0.55 : 0.92 };
-      if (isVessel) v.vessel("equipment", it.min, it.max, order[0], pal.equipment, meta, eqOpts);
-      else v.boxMesh("equipment", it.min, it.max, pal.equipment, meta, eqOpts);
+      const marked = hl.has(it.handle);
+      const eqColor = marked ? pal.highlight : pal.equipment;
+      const eqOpts = { opacity: marked ? 0.95 : focus ? 0.55 : 0.92 };
+      // A real shape stays opaque: see-through solids show their insides and read as clutter.
+      if (it.mesh) v.triangles("equipment", it.mesh, eqColor, meta);
+      else if (isVessel) v.vessel("equipment", it.min, it.max, order[0], eqColor, meta, eqOpts);
+      else v.boxMesh("equipment", it.min, it.max, eqColor, meta, eqOpts);
       if (tag) v.label("equipment", [(it.min[0] + it.max[0]) / 2, (it.min[1] + it.max[1]) / 2, it.max[2]], tag, "eq");
     } else {
       stats.other++;
       const steel = /curve|beam|member|steel|struct|column|imp/i.test(it.type);
       v.boxMesh("steel", it.min, it.max, steel ? pal.steel : pal.other,
-        { handle: it.handle.split("/")[0], title: steel ? "Structural member" : it.type, rows: [["Handle", it.handle], ["Type", it.type], ["Layer", it.layer]] },
+        { handle: it.handle.split("/")[0], title: steel ? "Structural member" : it.type, rows: [["Drawing", it.drawing], ["Handle", shortHandle(it.handle)], ["Type", it.type], ["Layer", it.layer]] },
         { opacity: focus ? 0.22 : steel ? 1 : 0.5, edges: !steel });
     }
+  }
+
+  // Routing zones: where pipes are wanted (green) and where they may not go (red). Not clickable, so
+  // that parts inside them still are.
+  for (const z of extents?.zones || []) {
+    const prefer = z.kind === "prefer";
+    const layerName = prefer ? "prefer" : "keepout";
+    v.boxMesh(layerName, z.min, z.max, prefer ? pal.accent : pal.fault, null, { opacity: prefer ? 0.08 : 0.16 });
+    v.label(layerName, [(z.min[0] + z.max[0]) / 2, (z.min[1] + z.max[1]) / 2, z.max[2]],
+      z.kind === "headroom" ? `${z.name}: ${z.note}` : z.name, `zone ${layerName}`);
   }
 
   for (const item of points?.items || []) {
@@ -607,6 +697,7 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
       const color = port.connected ? pal.nozzleShut : pal.nozzleOpen;
       const meta = {
         handle: item.handle,
+        port: { name: port.name, connected: !!port.connected },
         title: `${item.Tag || "Equipment"} ${port.nozzle || port.name}`,
         rows: [["Nozzle", port.nozzle], ["Port", port.name], ["Size", port.nominalDiameter != null ? `${port.nominalDiameter} ${units}` : ""], ["End", port.endType], ["Rating", port.pressureClass], ["Faces", port.direction], ["State", port.connected ? "Connected" : "Open"]],
       };
@@ -614,6 +705,12 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
       else v.sphere("nozzles", port.position, od * 1.4, color, meta);
       if (!port.connected) v.label("nozzles", port.position, `${item.Tag ? item.Tag + " " : ""}${port.nozzle || port.name}`, "nz");
     }
+  }
+
+  // Connection points the user has chosen as the two ends of a pipe: a ring and a letter.
+  for (const p of route?.points?.length >= 2 ? [] : picks) {
+    v.sphere("picks", p.position, pipeOD(p.size, units) * 2.4, pal.accent, null, { emissive: true, opacity: 0.45 });
+    v.label("picks", p.position, p.text, "end");
   }
 
   if (route?.points?.length >= 2 && route.edit) {
@@ -630,10 +727,72 @@ export function buildModelScene(v, { parts, extents, points, route, highlight = 
     for (let i = 1; i < pts.length - 1; i++) v.sphere("route", pts[i], shown, pal.accent, meta, { emissive: true });
     v.label("route", pts[0], route.fromLabel || "A", "end");
     v.label("route", pts[pts.length - 1], route.toLabel || "B", "end");
+    drawValves(v, route.valves, pts, shown, units);
+  }
+
+  for (const r of routes) {
+    if (!(r.points?.length >= 2)) continue;
+    const shown = Math.max(pipeOD(r.size, units), (ov || 300) / 150);
+    const meta = { title: r.name || "Proposed route", rows: [["Size", r.size], ["Points", r.points.length]] };
+    for (let i = 1; i < r.points.length; i++) v.cylinder("route", r.points[i - 1], r.points[i], shown, pal.accent, meta, { emissive: true });
+    for (let i = 1; i < r.points.length - 1; i++) v.sphere("route", r.points[i], shown, pal.accent, meta, { emissive: true });
+    if (r.name) {
+      // Label the middle of the longest leg, where lines are easiest to tell apart.
+      let at = 1;
+      for (let i = 2; i < r.points.length; i++)
+        if (lenOf(sub(r.points[i], r.points[i - 1])) > lenOf(sub(r.points[at], r.points[at - 1]))) at = i;
+      v.label("route", r.points[at].map((x, k) => (x + r.points[at - 1][k]) / 2), r.name, "end");
+    }
   }
 
   v.finish({ keepCamera });
+  if (frame) v.frame(frame);
+  const problem = extents?.rulesError || extents?.zoneWarning;
+  if (problem) v.warn(problem);
   return stats;
+}
+
+// ------------------------------------------------------------ valves on the proposed route
+/** Where a valve sits on a route: the planner's position while the route is unchanged, else as far along it as the P&ID puts it. */
+export function valveAt(valve, points) {
+  if (valve.position) return valve.position;
+  let s = (valve.at ?? 0.5) * routeLength(points);
+  for (let i = 1; i < points.length; i++) {
+    const len = lenOf(sub(points[i], points[i - 1]));
+    if (s <= len || i === points.length - 1) {
+      const t = len > 0 ? Math.min(Math.max(s / len, 0), 1) : 0;
+      return points[i - 1].map((x, k) => x + (points[i][k] - x) * t);
+    }
+    s -= len;
+  }
+  return points[0];
+}
+function routeLength(points) {
+  let s = 0;
+  for (let i = 1; i < points.length; i++) s += lenOf(sub(points[i], points[i - 1]));
+  return s;
+}
+/** The P&ID's valves as short thick bodies on the route, labelled with their tags. */
+function drawValves(v, valves, points, shown, units) {
+  if (!valves?.length || points.length < 2) return;
+  for (const valve of valves) {
+    const c = valveAt(valve, points);
+    // The leg it is on gives its direction.
+    let dir = [1, 0, 0];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], ab = sub(b, a), L = lenOf(ab);
+      if (L <= 0) continue;
+      const t = ((c[0] - a[0]) * ab[0] + (c[1] - a[1]) * ab[1] + (c[2] - a[2]) * ab[2]) / (L * L);
+      const foot = a.map((x, k) => x + ab[k] * t);
+      if (t >= -1e-6 && t <= 1 + 1e-6 && lenOf(sub(c, foot)) < 1e-6 * Math.max(1, L)) { dir = ab.map((x) => x / L); break; }
+    }
+    const half = Math.max(valve.length || 0, shown * 3) / 2;
+    const meta = { title: `Valve ${valve.tag || ""}`.trim(), rows: [["From the P&ID", valve.class || ""], ["Spec part", valve.specPart || ""], ["Along the line", `${Math.round((valve.at ?? 0) * 100)}%`]] };
+    if (valve.fits === false) meta.rows.push(["Note", "No straight pipe long enough here; it will not be placed"]);
+    v.cylinder("route", c.map((x, k) => x - dir[k] * half), c.map((x, k) => x + dir[k] * half), shown * 2.2,
+      valve.fits === false ? v.pal.fault : v.pal.highlight, meta, { emissive: true });
+    v.label("route", c, valve.tag || "valve", "valve");
+  }
 }
 
 // ------------------------------------------------------------ editing the proposed route
@@ -660,7 +819,12 @@ function editRoute(v, { route, extents, units, overall, tags }) {
   const dirs = { startDir: legDir(planned, 0, tol), endDir: legDir([...planned].reverse(), 0, tol) };
   const nominal = ed.nominal || 0;
   const opts = {
-    boxes: (extents?.items || []).map((it) => ({ ...it, title: it.type === "Equipment" ? (tags.get(it.handle) || "equipment") : /curve|beam|member|steel|struct|column|imp/i.test(it.type) ? "steel" : it.type === "Pipe" ? "a pipe" : it.type })),
+    boxes: [
+      ...(extents?.items || []).map((it) => ({ ...it, title: it.type === "Equipment" ? (tags.get(it.handle) || "equipment") : /curve|beam|member|steel|struct|column|imp/i.test(it.type) ? "steel" : it.type === "Pipe" ? "a pipe" : it.type })),
+      // A no-piping box needs no clearance around it, only room for the pipe itself.
+      ...(extents?.zones || []).filter((z) => z.kind === "keepout")
+        .map((z, i) => ({ min: z.min, max: z.max, handle: `zone-${i}`, title: `no-piping box '${z.name}'`, grow: od / 2 })),
+    ],
     grow: od / 2 + (ed.clearance ?? (metric ? 50 : 2)),
     ends: ed.ends || {},
     ...dirs,
@@ -696,6 +860,7 @@ function editRoute(v, { route, extents, units, overall, tags }) {
     for (let i = 1; i < points.length - 1; i++) v.sphere("route", points[i], shown * 1.15, pal.accent, meta, { emissive: true });
     v.label("route", points[0], route.fromLabel || "A", "end");
     v.label("route", points[points.length - 1], route.toLabel || "B", "end");
+    drawValves(v, route.valves, points, shown, units);
     if (drag && drag.axis != null && drag.delta) {
       const a = points.findIndex((p, i) => i < points.length - 1 && legAxis(p, points[i + 1], tol) === drag.legAxis &&
         Math.abs(p[drag.axis] - (drag.base[drag.leg][drag.axis] + drag.delta)) < tol);
